@@ -1,8 +1,7 @@
 const signupForm =
     document.getElementById("signupForm");
 
-const API_BASE_URL =
-    "https://htet-typing.onrender.com";
+const API_BASE_URL = "/api";
 
 
 if (signupForm) {

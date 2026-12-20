@@ -33,18 +33,13 @@ def create_room(
     db: Session = Depends(get_db)
 ):
 
-    if data.game_type not in ["fight", "race"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid game type"
-        )
 
     room_code = generate_room_code()
 
     room = models.GameRoom(
         room_code=room_code,
         host_id=current_user.id,
-        game_type=data.game_type,
+        game_type="race",
         status="waiting"
     )
 
@@ -270,6 +265,34 @@ def get_game_session(
         "target_text": session.target_text
     }
 
+@router.get("/history")
+def get_game_history(
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+
+    rooms = db.query(models.GameRoom).filter(
+        (models.GameRoom.host_id == current_user.id) |
+        (models.GameRoom.guest_id == current_user.id)
+    ).filter(
+        models.GameRoom.status == "finished"
+    ).order_by(
+        models.GameRoom.finished_at.desc()
+    ).all()
+
+    return [
+        {
+            "room_code": room.room_code,
+            "game_type": room.game_type,
+            "host_id": room.host_id,
+            "guest_id": room.guest_id,
+            "winner_id": room.winner_id,
+            "status": room.status,
+            "finished_at": room.finished_at
+        }
+        for room in rooms
+    ]
+
 @router.get("/{room_code}")
 def get_room(
     room_code: str,
@@ -397,33 +420,6 @@ def finish_game(
     }
 
 
-@router.get("/history")
-def get_game_history(
-    current_user=Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-
-    rooms = db.query(models.GameRoom).filter(
-        (models.GameRoom.host_id == current_user.id) |
-        (models.GameRoom.guest_id == current_user.id)
-    ).filter(
-        models.GameRoom.status == "finished"
-    ).order_by(
-        models.GameRoom.finished_at.desc()
-    ).all()
-
-    return [
-        {
-            "room_code": room.room_code,
-            "game_type": room.game_type,
-            "host_id": room.host_id,
-            "guest_id": room.guest_id,
-            "winner_id": room.winner_id,
-            "status": room.status,
-            "finished_at": room.finished_at
-        }
-        for room in rooms
-    ]
 
 @router.get("/{room_code}/result")
 def get_game_result(

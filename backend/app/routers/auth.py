@@ -102,4 +102,9 @@ from app.dependencies import get_current_user
 def get_me(
     current_user = Depends(get_current_user)
 ):
-    return current_user
+    return {
+        "id": current_user.id,
+        "username": current_user.username,
+        "game_id": current_user.game_id,
+        "created_at": current_user.created_at,
+    }

@@ -1,5 +1,4 @@
-const API_BASE_URL =
-    "https://htet-typing.onrender.com";
+const API_BASE_URL = "/api";
 
 
 const token =
@@ -176,60 +175,9 @@ logoutBtn.addEventListener(
 
 loadCurrentUser();
 
-const friendListBtn =
-    document.getElementById(
-        "friendListBtn"
-    );
 
-const searchFriendBtn =
-    document.getElementById(
-        "searchFriendBtn"
-    );
-
-
-friendListBtn.addEventListener(
-    "click",
-    function () {
-
-        window.location.href =
-            "friends.html";
-
-    }
-);
-
-
-searchFriendBtn.addEventListener(
-    "click",
-    function () {
-
-        window.location.href =
-            "friends.html";
-
-    }
-);
-const gameButtons =
-    document.querySelectorAll(".game-btn");
-
-
-gameButtons.forEach(function (button) {
-
-    button.addEventListener(
-        "click",
-        function () {
-
-            const gameType =
-                button.dataset.gameType;
-
-            console.log(
-                "Selected game:",
-                gameType
-            );
-
-
-            window.location.href =
-                `lobby.html?mode=${gameType}`;
-
-        }
-    );
-
+document.querySelectorAll(".game-btn").forEach(function (button) {
+    button.addEventListener("click", function () {
+        window.location.href = "lobby.html";
+    });
 });

@@ -1,8 +1,7 @@
 console.log("GAME JS LOADED");
 
 
-const API_BASE_URL =
-    "https://htet-typing.onrender.com";
+const API_BASE_URL = "/api";
 
 
 const token =
@@ -18,6 +17,34 @@ const sessionId =
 
 
 let gameType = null;
+let targetTextValue = "";
+let localProgress = 0;
+let charSpans = [];
+
+function setTargetText(text) {
+    if (!text || text === targetTextValue) return;
+    targetTextValue = text;
+    const el = document.getElementById("targetText");
+    el.innerHTML = "";
+    charSpans = [];
+    for (const ch of text) {
+        const span = document.createElement("span");
+        span.className = "char";
+        span.textContent = ch;
+        el.appendChild(span);
+        charSpans.push(span);
+    }
+    paintChars();
+}
+
+function paintChars() {
+    charSpans.forEach(function (span, i) {
+        span.classList.toggle("done", i < localProgress);
+        span.classList.toggle("current", i === localProgress);
+    });
+    const cur = charSpans[localProgress];
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+}
 let currentUserId = null;
 let hostId = null;
 let guestId = null;
@@ -86,66 +113,6 @@ async function loadGameSession() {
 
         gameType =
             data.game_type;
-        const raceTrack =
-            document.getElementById(
-                "raceTrack"
-            );
-
-
-        if (gameType === "race") {
-
-            raceTrack.style.display =
-                "block";
-
-        } else {
-
-            raceTrack.style.display =
-                "none";
-
-        }
-        
-        document
-    .querySelectorAll(".fight-only")
-    .forEach(function (element) {
-
-        if (gameType === "fight") {
-
-            element.style.display = "block";
-
-        } else {
-
-            element.style.display = "none";
-
-        }
-
-    });
-
-
-        /*
-            Update game mode
-        */
-
-        const gameMode =
-            document.getElementById(
-                "gameMode"
-            );
-
-
-        if (gameType === "fight") {
-
-            gameMode.innerText =
-                "⚔️ FIGHT";
-
-        }
-
-        else if (gameType === "race") {
-
-            gameMode.innerText =
-                "🏁 RACE";
-
-        }
-
-
         /*
             Update target text
         */
@@ -156,8 +123,7 @@ async function loadGameSession() {
             );
 
 
-        targetTextElement.innerText =
-            data.target_text;
+        setTargetText(data.target_text);
 
 
         /*
@@ -212,6 +178,7 @@ const typingInput =
         "typingInput"
     );
 typingInput.disabled = true;
+document.getElementById("targetText").addEventListener("click", function () { typingInput.focus(); });
 const countdownOverlay =
     document.getElementById(
         "countdownOverlay"
@@ -282,10 +249,6 @@ const targetTextElement =
     );
 
 
-const yourProgress =
-    document.getElementById(
-        "yourProgress"
-    );
 
 
 const yourProgressText =
@@ -298,18 +261,6 @@ const gameMessage =
     document.getElementById(
         "gameMessage"
     );
-const raceCar1 =
-    document.getElementById(
-                        "raceCar1"
-                    );
-
-const raceCar2 =
-    document.getElementById(
-                        "raceCar2"
-                    );                
-
-
-
 /*
     =========================
     GAME DATA
@@ -328,591 +279,273 @@ let timeLeft = 60;
 loadGameSession();
 /*
     =========================
-    WEBSOCKET
+    HTTP POLLING GAMEPLAY
+    (replaces WebSocket: Vercel
+    serverless cannot hold
+    persistent connections)
     =========================
 */
 
 const roomCode =
     localStorage.getItem("room_code");
 
-const wsToken =
-    localStorage.getItem("access_token");
+let pollTimer = null;
+let countdownStarted = false;
+let gameOverHandled = false;
+let typingChain = Promise.resolve();
+let previousInputLength = 0;
+let pendingText = "";
+let flushTimer = null;
 
-
-let socket = null;
-
-
-function connectWebSocket() {
-
-    if (!roomCode || !wsToken) {
-
-        console.error(
-            "Room code or token missing."
-        );
-
+let typingInFlight = false;
+function flushTyping() {
+    if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+    }
+    // Coalesce: while a request is in flight, keep accumulating instead
+    // of queueing many small batches behind it. The final batch (which
+    // decides the winner) then goes out immediately after, not seconds
+    // later at the end of a long queue.
+    if (!pendingText || typingInFlight) {
         return;
     }
+    const text = pendingText;
+    pendingText = "";
+    typingInFlight = true;
+    sendChar(text).finally(function () {
+        typingInFlight = false;
+        if (pendingText) flushTyping();
+    });
+}
 
+function authHeaders() {
+    return {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+    };
+}
 
-    console.log(
-        "Connecting WebSocket..."
-    );
+function renderState(state) {
 
+    currentUserId = state.user_id;
+    localStorage.setItem("user_id", currentUserId);
+    hostId = state.host_id;
+    guestId = state.guest_id;
+    if (state.game_type) {
+        gameType = state.game_type;
+    }
 
-    socket =
-        new WebSocket(
-            `wss://htet-typing.onrender.com/ws/${encodeURIComponent(roomCode)}?token=${encodeURIComponent(wsToken)}`
+    const iAmHost = currentUserId === hostId;
+
+    const player1Name = document.getElementById("player1Name");
+    const player2Name = document.getElementById("player2Name");
+    player1Name.innerText = iAmHost ? state.host_username : state.guest_username;
+    player2Name.innerText = iAmHost ? state.guest_username : state.host_username;
+
+    if (state.target_text) setTargetText(state.target_text);
+    const textLength = targetTextValue.length || 1;
+
+    const serverProgress = iAmHost ? state.player1_progress : state.player2_progress;
+    if (serverProgress > localProgress) { localProgress = serverProgress; paintChars(); }
+    const myProgress = Math.max(serverProgress, localProgress);
+    const opponentProgressValue = iAmHost ? state.player2_progress : state.player1_progress;
+    const myPercent = Math.min((myProgress / textLength) * 100, 100);
+    const opponentPercent = Math.min((opponentProgressValue / textLength) * 100, 100);
+
+    yourProgressText.innerText = `${Math.floor(myPercent)}%`;
+    document.getElementById("opponentProgressText").innerText =
+        `${Math.floor(opponentPercent)}%`;
+
+    // Opponent position marker on the passage (orange).
+    charSpans.forEach(function (span, i) {
+        span.classList.toggle("opponent", i === opponentProgressValue);
+    });
+
+    // Correct/wrong feedback is painted directly on the passage now.
+
+    // Both players present -> shared countdown (server sets the end time
+    // the first time both are seen, so both screens stay in sync).
+    // Countdown already over (e.g. refresh mid-game, opponent may no
+    // longer be polling): never leave the "3" overlay stuck.
+    if (state.countdown_ends_at &&
+        state.server_now >= state.countdown_ends_at - 300 &&
+        !state.game_over) {
+        countdownStarted = true;
+        countdownOverlay.style.display = "none";
+        if (typingInput.disabled) {
+            typingInput.disabled = false;
+            typingInput.focus();
+        }
+    } else if (!countdownStarted && state.both_connected && state.countdown_ends_at) {
+        countdownStarted = true;
+        const remainingMs =
+            state.countdown_ends_at - state.server_now;
+        if (remainingMs > 300) {
+            startCountdown();
+        } else {
+            // Refresh mid-game: countdown already finished on the
+            // server, so hide the overlay instead of leaving "3" stuck.
+            countdownOverlay.style.display = "none";
+            typingInput.disabled = false;
+            typingInput.focus();
+        }
+    }
+
+    if (state.game_over && !gameOverHandled) {
+        gameOverHandled = true;
+        handleGameOver(state);
+    }
+}
+
+async function handleGameOver(state) {
+
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+
+    typingInput.disabled = true;
+
+    gameMessage.innerText =
+        state.winner_id === currentUserId
+            ? "🏆 YOU WIN!"
+            : "💀 YOU LOSE!";
+
+    try {
+        const response = await fetch(
+            `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/result`,
+            {
+                method: "GET",
+                headers: { "Authorization": `Bearer ${token}` }
+            }
         );
 
+        const result = await response.json();
 
-    socket.onopen =
-        function () {
-
-            console.log(
-                "WebSocket connected ✅"
+        if (!response.ok) {
+            throw new Error(
+                result.detail || "Failed to load game result"
             );
-
-        };
-    socket.onmessage =
-        async function (event) {
-
-            const data =
-                JSON.parse(event.data);
-
-
-            console.log(
-                "WebSocket message:",
-                data
-            );
-
-
-            /*
-                =========================
-                CONNECTED
-                =========================
-            */
-
-            if (data.type === "connected") {
-
-                console.log(
-                    "Connected to room:",
-                    data.room_code
-                );
-
-                currentUserId =
-                    data.user_id;
-                localStorage.setItem(
-                    "user_id",
-                    currentUserId
-                );
-                hostId =
-                    data.host_id;
-
-                guestId =
-                    data.guest_id;
-
-                const hostUsername =
-                    data.host_username;
-
-                const guestUsername =
-                    data.guest_username;
-
-                const player1Name =
-                    document.getElementById(
-                        "player1Name"
-                    );
-
-                const player2Name =
-                    document.getElementById(
-                        "player2Name"
-                    );
-
-
-                if (currentUserId === hostId) {
-
-                    // Host က ဝင်ထားတာ
-                    player1Name.innerText =
-                        hostUsername;
-
-                    player2Name.innerText =
-                        guestUsername;
-
-                } else {
-
-                    // Guest က ဝင်ထားတာ
-                    player1Name.innerText =
-                        guestUsername;
-
-                    player2Name.innerText =
-                        hostUsername;
-
-                }
-
-                
-
-                console.log(
-                    "My user ID:",
-                    currentUserId
-                );
-
-                console.log(
-                    "Host ID:",
-                    hostId
-                );
-
-                console.log(
-                    "Guest ID:",
-                    guestId
-                );
-
-                console.log(
-                    "Target text:",
-                    data.target_text
-                );
-
-                return;
-            }
-            if (
-                data.type ===
-                "countdown_start"
-            ) {
-
-                console.log(
-                    "Countdown started!"
-                );
-
-                startCountdown();
-
-                return;
-            }
-
-
-            /*
-                =========================
-                TYPING RESULT
-                =========================
-            */
-
-            if (
-                data.message &&
-                data.message.type ===
-                "typing_result"
-            ) {
-
-                const result =
-                    data.message;
-
-
-                console.log(
-                    "Typing result:",
-                    result
-                );
-
-
-                /*
-                    My progress
-                */
-
-                let myProgress = 0;
-
-
-                /*
-                    Opponent progress
-                */
-
-                let opponentProgressValue = 0;
-
-
-                if (currentUserId === hostId) {
-
-                    myProgress =
-                        result.player1_progress;
-
-                    opponentProgressValue =
-                        result.player2_progress;
-
-                } else {
-
-                    myProgress =
-                        result.player2_progress;
-
-                    opponentProgressValue =
-                        result.player1_progress;
-
-                }
-
-
-                /*
-                    Convert to percentage
-                */
-
-                const myPercent =
-                    (
-                        myProgress /
-                        targetTextElement.innerText.length
-                    ) * 100;
-
-
-                const opponentPercent =
-                    (
-                        opponentProgressValue /
-                        targetTextElement.innerText.length
-                    ) * 100;
-
-                if (gameType === "race") {
-
-                    const raceRoad =
-                        document.querySelector(
-                            ".race-road"
-                        );
-
-                    const roadWidth =
-                        raceRoad.clientWidth;
-
-
-                    const carWidth =
-                        raceCar1.offsetWidth;
-
-
-                    const startPosition = 20;
-
-
-                    const finishPosition =
-                        roadWidth -
-                        carWidth -
-                        45;
-
-
-                    const player1Percent =
-                        Math.min(
-                            (
-                                result.player1_progress /
-                                targetTextElement.innerText.length
-                            ) * 100,
-                            100
-                        );
-
-
-                    const player2Percent =
-                        Math.min(
-                            (
-                                result.player2_progress /
-                                targetTextElement.innerText.length
-                            ) * 100,
-                            100
-                        );
-
-
-                    raceCar1.style.left =
-                        `${
-                            startPosition +
-                            (
-                                (finishPosition - startPosition) *
-                                player1Percent /
-                                100
-                            )
-                        }px`;
-
-
-                    raceCar2.style.left =
-                        `${
-                            startPosition +
-                            (
-                                (finishPosition - startPosition) *
-                                player2Percent /
-                                100
-                            )
-                        }px`;
-
-                }
-                /*
-                    My progress UI
-                */
-
-                yourProgress.style.width =
-                    `${myPercent}%`;
-
-
-                yourProgressText.innerText =
-                    `${Math.floor(myPercent)}%`;
-
-
-                /*
-                    Opponent progress UI
-                */
-
-                const opponentProgress =
-                    document.getElementById(
-                        "opponentProgress"
-                    );
-
-
-                const opponentProgressText =
-                    document.getElementById(
-                        "opponentProgressText"
-                    );
-                
-
-                opponentProgress.style.width =
-                    `${opponentPercent}%`;
-
-
-                opponentProgressText.innerText =
-                    `${Math.floor(opponentPercent)}%`;
-
-
-                /*
-                    Correct / Wrong message
-                */
-
-                if (result.correct) {
-
-                    gameMessage.innerText =
-                        "⚡ Correct!";
-
-                }
-
-                else {
-
-                    gameMessage.innerText =
-                        "❌ Wrong character";
-
-                }
-
-
-                /*
-                    Fight HP
-                */
-
-                if (
-                    gameType ===
-                    "fight"
-                ) {
-
-                    const player1Hp =
-                        document.getElementById(
-                            "player1Hp"
-                        );
-
-                    const player2Hp =
-                        document.getElementById(
-                            "player2Hp"
-                        );
-
-                    const player1HpText =
-                        document.getElementById(
-                            "player1HpText"
-                        );
-
-                    const player2HpText =
-                        document.getElementById(
-                            "player2HpText"
-                        );
-
-
-                    player1Hp.style.width =
-                        `${result.player1_hp}%`;
-
-                    player2Hp.style.width =
-                        `${result.player2_hp}%`;
-
-
-                    player1HpText.innerText =
-                        `${result.player1_hp} / 100`;
-
-                    player2HpText.innerText =
-                        `${result.player2_hp} / 100`;
-
-                }
-
-            }
-
-            /*
-                =========================
-                GAME OVER
-                =========================
-            */
-            if (
-                data.type ===
-                "game_over"
-            ) {
-
-                console.log(
-                    "GAME OVER:",
-                    data
-                );
-
-                typingInput.disabled =
-                    true;
-
-
-                /*
-                    Show winner / loser
-                */
-
-                if (
-                    data.winner_id ===
-                    currentUserId
-                ) {
-
-                    gameMessage.innerText =
-                        "🏆 YOU WIN!";
-
-                }
-
-                else {
-
-                    gameMessage.innerText =
-                        "💀 YOU LOSE!";
-
-                }
-
-
-                /*
-                    Get final game result
-                */
-
-                try {
-
-                    const response =
-                        await fetch(
-                            `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/result`,
-                            {
-                                method: "GET",
-
-                                headers: {
-                                    "Authorization":
-                                        `Bearer ${token}`
-                                }
-                            }
-                        );
-
-
-                    const result =
-                        await response.json();
-
-
-                    console.log(
-                        "Final game result:",
-                        result
-                    );
-
-
-                    if (!response.ok) {
-
-                        throw new Error(
-                            result.detail ||
-                            "Failed to load game result"
-                        );
-
-                    }
-
-
-                    /*
-                        Save final result
-                    */
-
-                    localStorage.setItem(
-                        "game_result",
-                        JSON.stringify(result)
-                    );
-
-
-                    /*
-                        Go to result page
-                    */
-
-                    window.location.href =
-                        "result.html";
-
-                }
-
-                catch (error) {
-
-                    console.error(
-                        "Result loading error:",
-                        error
-                    );
-
-                    alert(
-                        error.message
-                    );
-
-                }
-
-            }
-        };
-
-
-    socket.onerror =
-        function (error) {
-
-            console.error(
-                "WebSocket error:",
-                error
-            );
-
-        };
-
-
-    socket.onclose =
-        function () {
-
-            console.log(
-                "WebSocket disconnected."
-            );
-
-        };
-
+        }
+
+        localStorage.setItem("game_result", JSON.stringify(result));
+        window.location.href = "result.html";
+    } catch (error) {
+        console.error("Result loading error:", error);
+        alert(error.message);
+    }
 }
-connectWebSocket();
+
+async function pollState() {
+    if (!roomCode || gameOverHandled) {
+        return;
+    }
+    try {
+        const response = await fetch(
+            `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/state`,
+            {
+                method: "GET",
+                headers: { "Authorization": `Bearer ${token}` }
+            }
+        );
+        if (!response.ok) {
+            return;
+        }
+        renderState(await response.json());
+    } catch (error) {
+        console.error("State polling error:", error);
+    }
+}
+
+function startPolling() {
+    pollState();
+    pollTimer = setInterval(pollState, 300);
+}
+
+startPolling();
+
 /*
     =========================
     SEND TYPING
     =========================
 */
 
-typingInput.addEventListener(
-    "input",
-    function () {
-
-        if (!socket) {
-            return;
-        }
-
-        if (
-            socket.readyState !==
-            WebSocket.OPEN
-        ) {
-            return;
-        }
-
-        const typedText =
-            typingInput.value;
-
-        if (!typedText) {
-            return;
-        }
-
-        const lastChar =
-            typedText[
-                typedText.length - 1
-            ];
-
-        console.log(
-            "Sending character:",
-            lastChar
+async function sendChar(char) {
+    try {
+        const response = await fetch(
+            `${API_BASE_URL}/rooms/${encodeURIComponent(roomCode)}/typing`,
+            {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({ text: char })
+            }
         );
-
-        socket.send(
-            JSON.stringify({
-
-                type: "typing",
-
-                char: lastChar
-
-            })
-        );
-
+        if (!response.ok) {
+            return;
+        }
+        renderState(await response.json());
+    } catch (error) {
+        console.error("Typing send error:", error);
     }
-);
+}
+
+function processAdded(added) {
+    if (!added) return;
+    for (const ch of added) {
+        const expected = targetTextValue[localProgress];
+        const matches = expected !== undefined && (
+            ch.toLowerCase() === expected.toLowerCase() ||
+            (/\s/.test(ch) && /\s/.test(expected))
+        );
+        if (localProgress < targetTextValue.length && matches) {
+            localProgress += 1;
+            pendingText += expected;
+        } else if (charSpans[localProgress]) {
+            const span = charSpans[localProgress];
+            span.classList.add("wrong");
+            setTimeout(() => span.classList.remove("wrong"), 300);
+        }
+    }
+    paintChars();
+    if (pendingText.length >= 12) {
+        flushTyping();
+    } else if (!flushTimer) {
+        flushTimer = setTimeout(flushTyping, 80);
+    }
+}
+
+// Phone keyboards (autocorrect/composition) rewrite the hidden input's
+// value, so diffing value length misread the second character as wrong.
+// Take characters directly from beforeinput and keep the input empty.
+let lastComposition = "";
+typingInput.addEventListener("beforeinput", function (e) {
+    if (!e.data) return;
+    e.preventDefault();
+    if (e.inputType === "insertCompositionText") {
+        const added = e.data.startsWith(lastComposition)
+            ? e.data.slice(lastComposition.length)
+            : e.data.slice(-1);
+        lastComposition = e.data;
+        processAdded(added);
+    } else {
+        lastComposition = "";
+        processAdded(e.data);
+    }
+    typingInput.value = "";
+    previousInputLength = 0;
+});
+typingInput.addEventListener("compositionend", function () {
+    lastComposition = "";
+    typingInput.value = "";
+    previousInputLength = 0;
+});
+typingInput.addEventListener("input", function () {
+    // Fallback for browsers without beforeinput data.
+    const typedText = typingInput.value;
+    if (typedText.length > previousInputLength) {
+        processAdded(typedText.slice(previousInputLength));
+    }
+    typingInput.value = "";
+    previousInputLength = 0;
+});

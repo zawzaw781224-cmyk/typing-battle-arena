@@ -12,8 +12,8 @@ pwd_context = CryptContext(
 )
 
 
-SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-change-me")
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
 
 
 def hash_password(password: str):

@@ -288,7 +288,6 @@
             <span id="usernameDisplay">
                 Player
             </span>
-            <button id="aboutBtn">About</button>
 
             <button id="logoutBtn">
                 Logout
@@ -313,7 +312,7 @@
             </h1>
 
             <p>
-                Ready to type, fight and win?
+                Ready to type and win?
             </p>
 
         </section>
@@ -374,283 +373,30 @@
 
             <div class="section-title">
 
-                <h2>Choose Your Battle</h2>
+                <h2>Typing Battle</h2>
 
                 <p>
-                    Select a game mode and challenge your friend.
+                    Challenge your friend: finish the passage first to win.
                 </p>
 
             </div>
 
 
             <div class="game-cards">
-
-                <!-- Fight -->
-
-                <div class="game-card fight-card">
-
-                    <div class="game-icon">
-                        ⚔️
-                    </div>
-
-                    <h3>FIGHT</h3>
-
-                    <p>
-                        Type correctly and damage
-                        your opponent's HP.
-                    </p>
-
-                    <button
-                        class="game-btn"
-                        data-game-type="fight"
-                    >
-                        PLAY FIGHT
-                    </button>
-
-                </div>
-
-
-                <!-- Race -->
-
                 <div class="game-card race-card">
-
-                    <div class="game-icon">
-                        🏁
-                    </div>
-
-                    <h3>RACE</h3>
-
-                    <p>
-                        Type faster and reach
-                        the finish line first.
-                    </p>
-
-                    <button
-                        class="game-btn"
-                        data-game-type="race"
-                    >
-                        PLAY RACE
-                    </button>
-
+                    <div class="game-icon">⌨️</div>
+                    <h3>TYPING BATTLE</h3>
+                    <p>Both players type the same passage. First to finish it wins.</p>
+                    <button class="game-btn" data-game-type="race">PLAY</button>
                 </div>
-
             </div>
 
         </section>
 
 
-        <!-- Friends -->
-
-        <section class="friends-section">
-
-            <div>
-
-                <h2>Friends</h2>
-
-                <p>
-                    Challenge your friends to a battle.
-                </p>
-
-            </div>
-
-
-            <div class="friend-actions">
-
-                <button
-                    id="searchFriendBtn"
-                    class="secondary-btn"
-                >
-                    🔎 Search Friend
-                </button>
-                <button
-                    id="friendListBtn"
-                    class="secondary-btn"
-                >
-                    👥 Friend List
-                </button>
-
-            </div>
-
-        </section>
 
     </main>
-    <!-- =========================
-     ABOUT MODAL
-========================= -->
-
-<div id="aboutModal">
-
-    <div id="aboutBox">
-
-        <button id="aboutCloseBtn" type="button">
-            ✕
-        </button>
-
-        <div id="aboutHeader">
-
-            <div id="aboutLogo">
-                ⚡️
-            </div>
-
-            <h2>
-                Typing Battle Arena
-            </h2>
-
-            <p>
-                A real-time multiplayer typing battle game.
-            </p>
-
-        </div>
-
-
-        <div id="aboutTech">
-
-            <h3>
-                Built With
-            </h3>
-
-            <div id="aboutTechList">
-
-                <div class="aboutTechItem">
-                    🐍
-                    <span>Python</span>
-                </div>
-
-                <div class="aboutTechItem">
-                    ⚡
-                    <span>FastAPI</span>
-                </div>
-
-                <div class="aboutTechItem">
-                    🐘
-                    <span>PostgreSQL</span>
-                </div>
-
-                <div class="aboutTechItem">
-                    🔌
-                    <span>WebSocket</span>
-                </div>
-
-                <div class="aboutTechItem">
-                    🌐
-                    <span>HTML / CSS / JavaScript</span>
-                </div>
-
-                <div class="aboutTechItem">
-                    🔐
-                    <span>JWT Authentication</span>
-                </div>
-
-            </div>
-
-        </div>
-
-
-        <div id="aboutDeveloper">
-
-            <p id="aboutDeveloperLabel">
-                Developer
-            </p>
-
-            <div id="developerPhoto">
-    <img
-        src="assets/race/developer.jpg"
-        alt="Htet Wait Aung"
-    >
-</div>
-
-            <h3>
-                Htet Wai Aung
-            </h3>
-
-            <p>
-                Developer of Typing Battle Arena
-            </p>
-
-        </div>
-
-    </div>
-
-</div>
-
-    <script src="js/dashboard.js"></script>
-    <script>
-    /* =========================
-       ABOUT MODAL
-    ========================= */
-
-    const aboutBtn =
-        document.getElementById("aboutBtn");
-
-    const aboutModal =
-        document.getElementById("aboutModal");
-
-    const aboutCloseBtn =
-        document.getElementById("aboutCloseBtn");
-
-
-    /* Open About */
-
-    aboutBtn.addEventListener(
-        "click",
-        function () {
-
-            aboutModal.style.display = "flex";
-
-        }
-    );
-
-
-    /* Close About */
-
-    aboutCloseBtn.addEventListener(
-        "click",
-        function () {
-
-            aboutModal.style.display = "none";
-
-        }
-    );
-
-
-    /* Close when clicking outside the box */
-
-    aboutModal.addEventListener(
-        "click",
-        function (event) {
-
-            if (
-                event.target ===
-                aboutModal
-            ) {
-
-                aboutModal.style.display =
-                    "none";
-
-            }
-
-        }
-    );
-
-
-    /* Close with ESC */
-
-    document.addEventListener(
-        "keydown",
-        function (event) {
-
-            if (
-                event.key === "Escape"
-            ) {
-
-                aboutModal.style.display =
-                    "none";
-
-            }
-
-        }
-    );
-</script>
+    <script src="js/dashboard.js?v=20261220i"></script>
 
 </body>
 

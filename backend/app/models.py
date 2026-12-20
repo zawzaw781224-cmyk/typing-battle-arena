@@ -103,6 +103,13 @@ class GameSession(Base):
         default=datetime.utcnow
     )
 
+    # Presence for HTTP polling (replaces WebSocket connections)
+    player1_last_seen = Column(DateTime, nullable=True)
+    player2_last_seen = Column(DateTime, nullable=True)
+
+    # Shared countdown end, set when both players are first present
+    countdown_ends_at = Column(DateTime, nullable=True)
+
 class TypingPassage(Base):
     __tablename__ = "typing_passages"
 

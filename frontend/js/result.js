@@ -127,29 +127,9 @@ const opponentHpRow =
     =========================
 */
 
-if (
-    result.game_type ===
-    "fight"
-) {
-
-    gameType.innerText =
-        "⚔️ Fight";
-    yourHpRow.style.display = "block";
-    opponentHpRow.style.display = "block";
-
-}
-
-else if (
-    result.game_type ===
-    "race"
-) {
-
-    gameType.innerText =
-        "🏁 Race";
-    yourHpRow.style.display = "none";
-    opponentHpRow.style.display = "none";
-
-}
+gameType.innerText = "⌨️ Typing Battle";
+yourHpRow.style.display = "none";
+opponentHpRow.style.display = "none";
 
 
 /*

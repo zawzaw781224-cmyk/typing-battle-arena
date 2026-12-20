@@ -1,8 +1,7 @@
 console.log("LOBBY JS LOADED");
 
 
-const API_BASE_URL =
-    "https://htet-typing.onrender.com";
+const API_BASE_URL = "/api";
 
 
 const token =
@@ -57,49 +56,14 @@ const roomCodeInput =
 /*
     Selected game mode
 */
-const params =
-    new URLSearchParams(
-        window.location.search
-    );
-
-const selectedGameType =
-    params.get("mode");
-
-console.log(
-    "Selected game type:",
-    selectedGameType
-);
-if (
-    selectedGameType !== "fight" &&
-    selectedGameType !== "race"
-) {
-
-    alert(
-        "Game type not selected."
-    );
-
-    window.location.href =
-        "dashboard.html";
-}
+const gameTypeToUse = "race";
 const lobbyTitle =
     document.getElementById(
         "lobbyTitle"
     );
 
 
-if (selectedGameType === "fight") {
-
-    lobbyTitle.innerText =
-        "⚔️ Fight Lobby";
-
-}
-
-else if (selectedGameType === "race") {
-
-    lobbyTitle.innerText =
-        "🏁 Race Lobby";
-
-}
+lobbyTitle.innerText = "⌨️ Typing Battle Lobby";
 /*
     =========================
     CREATE ROOM
@@ -110,17 +74,6 @@ createRoomBtn.addEventListener(
     "click",
     async function () {
 
-        if (
-            selectedGameType !== "fight" &&
-            selectedGameType !== "race"
-        ) {
-
-            alert(
-                "Invalid game type."
-            );
-
-            return;
-        }
 
 
         createRoomBtn.disabled =
@@ -148,7 +101,7 @@ createRoomBtn.addEventListener(
                         body: JSON.stringify({
 
                             game_type:
-                                selectedGameType
+                                gameTypeToUse
 
                         })
 
@@ -423,6 +376,15 @@ if (roomCode) {
 
     roomCodeDisplay.innerText =
         roomCode;
+
+    // Already in a room (just created/joined): hide the create/join
+    // cards and jump straight to the room + READY area, no scrolling.
+    document.getElementById("createSection").style.display = "none";
+    document.getElementById("joinSection").style.display = "none";
+    requestAnimationFrame(function () {
+        document.getElementById("roomStatusSection")
+            .scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
 }
 const copyRoomBtn =

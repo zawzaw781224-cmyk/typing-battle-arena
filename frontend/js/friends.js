@@ -1,6 +1,6 @@
 console.log("FRIENDS JS LOADED");
 
-const API_BASE_URL = "https://htet-typing.onrender.com";
+const API_BASE_URL = "/api";
 
 const token = localStorage.getItem("access_token");
 

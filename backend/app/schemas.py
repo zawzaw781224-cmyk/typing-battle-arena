@@ -60,3 +60,7 @@ class GameRoomResponse(BaseModel):
 
 class JoinRoomRequest(BaseModel):
     room_code :str
+
+class TypingRequest(BaseModel):
+    char: str | None = None
+    text: str | None = None
